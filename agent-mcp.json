@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "solarsense_desk",
+  "front_man": "solarsense_advisor",
+  "available": false,
+  "reason": "Static Open Agentic Web bundle; callable directly by any peer via CORS Action Bridge."
+}

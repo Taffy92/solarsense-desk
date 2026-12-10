@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolarSense Desk — Privacy-First Rooftop Solar, Battery Payback &amp; Blind-RFP Open Agentic Website</title>
+  <meta name="description" content="Open Agentic Web (MVP Profile 0.3) home solar &amp; battery payback desk: live Open-Meteo solar radiation via 0.1° privacy cells, browser-local sly_data budget vault, ECDSA P-256 anonymous blind-bid installer RFPs, and live cross-origin CarbonPulse Oracle &amp; RecallDesk federation." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="assistant.css" />
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="site.js"></script>
+  <script type="module" src="solarsense-widget.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-pills">
+        <span class="pill">Open Agentic Web · MVP Profile 0.3</span>
+        <span class="pill subtle">Clean Energy &amp; Home Electrification · Zero-Key Live Physics</span>
+      </div>
+      <h1>SolarSense Desk</h1>
+      <p class="lead">
+        Estimate live rooftop solar generation, 25-year payback, and battery ROI directly in your browser using
+        <strong>Open-Meteo</strong> solar radiation over coarse <code>0.1°</code> privacy cells. Your street address,
+        utility bill, and budget cap stay strictly inside browser-local <code>sly_data</code>—seal tamper-evident
+        <strong>ECDSA P-256</strong> anonymous blind-bid RFPs without ever handing your phone number to lead-gen brokers.
+      </p>
+      <div class="hero-actions">
+        <button type="button" id="guided-demo-btn" class="btn-primary">▶ Run 1-Click Judge Demo</button>
+        <a href="#workbench" class="btn-secondary">Zero-Key Solar Estimator</a>
+        <a href="#self-audit" class="btn-secondary">12-Check MVP 0.3 Auditor</a>
+        <a href="./agent-manifest.json" class="btn-ghost">agent-manifest.json ↗</a>
+        <a href="./solarsense_desk.network.json" class="btn-ghost">network.json ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <!-- 1. Browser-Local Homeowner Privacy Vault (sly_data) -->
+    <section id="privacy-vault" class="card vault-card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 1 · Deny-by-Default Browser Vault (sly_data)</span>
+          <h2>Private Homeowner Financial &amp; Address Vault</h2>
+        </div>
+        <span class="trust-tag">Stays in Browser · Blocked at Cross-Origin Egress</span>
+      </div>
+      <p class="muted">
+        Solar lead-gen websites sell your street address and phone number to telemarketers. Here, your exact address,
+        name, utility tariff, and budget cap never leave this browser—our Egress PII Firewall blocks them before any cross-origin peer request.
+      </p>
+      <div class="vault-grid">
+        <label class="field"><span>Homeowner Name (blocked at egress)</span><input id="vault-name" type="text" placeholder="Optional — test PII guard" /></label>
+        <label class="field"><span>Street Address (never sent to Open-Meteo or peers)</span><input id="vault-address" type="text" placeholder="e.g. 742 Evergreen Terrace" /></label>
+        <label class="field"><span>Monthly Electric Bill ($)</span><input id="vault-bill" type="number" min="20" step="10" /></label>
+        <label class="field"><span>Utility Tariff ($/kWh)</span><input id="vault-rate" type="number" min="0.05" max="1.5" step="0.01" /></label>
+        <label class="field"><span>Private Budget Cap ($)</span><input id="vault-budget" type="number" min="3000" step="500" /></label>
+        <button type="button" id="save-vault-btn" class="btn-secondary">Save Local Vault</button>
+      </div>
+      <p id="vault-status" class="status-line" role="status"></p>
+    </section>
+
+    <!-- 2. Zero-Key Live Solar Irradiance & 25-Year Payback Workbench -->
+    <section id="workbench" class="card">
+      <span class="eyebrow">Step 2 · Live Open-Meteo Physics (0.1° Privacy Cell · No AI Key Needed)</span>
+      <h2>Live Rooftop Solar Yield &amp; 25-Year Payback Workbench</h2>
+      <form id="solar-form" class="solar-form">
+        <label class="field"><span>City (Coarsened to 0.1° Cell)</span><input id="city-input" type="text" value="San Francisco" required /></label>
+        <label class="field"><span>Array Size (kW)</span><input id="kw-input" type="number" min="1" max="30" step="0.5" value="6" /></label>
+        <label class="field"><span>Battery (kWh)</span><input id="batt-input" type="number" min="0" max="40" step="0.5" value="0" /></label>
+        <label class="field"><span>Roof Orientation</span><select id="roof-orient"></select></label>
+        <button type="submit" class="btn-primary">Calculate Live Solar ROI</button>
+      </form>
+      <div class="sample-row">
+        <span class="muted">Try cities:</span>
+        <div id="sample-cities" class="sample-chips"></div>
+      </div>
+      <p id="solar-status" class="status-line" role="status"></p>
+      <div id="estimate-output" class="estimate-box">
+        <p class="muted">Pick a city above or click <strong>▶ Run 1-Click Judge Demo</strong> to compute live Open-Meteo solar yield and 25-year payback curves.</p>
+      </div>
+    </section>
+
+    <!-- 3. Scenario Comparison Board & ECDSA P-256 Blind-Bid RFP Sealer -->
+    <section id="dossiers" class="card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 3 · Optimistic Versioned Board &amp; Cryptographic Blind RFP</span>
+          <h2>Scenario Comparison &amp; ECDSA P-256 Blind-Bid Installer RFPs</h2>
+        </div>
+        <div class="pill-group">
+          <span class="pill-small"><span id="scenario-count">0</span> scenario(s)</span>
+          <span class="pill-small" id="scenario-version">v1</span>
+        </div>
+      </div>
+      <div id="scenario-list" class="scenario-list"></div>
+      <div class="seal-bar">
+        <input id="rfp-title" type="text" value="Anonymous Home Solar Blind-Bid RFP" placeholder="Blind RFP specification title…" />
+        <button type="button" id="seal-rfp-btn" class="btn-primary">Seal ECDSA P-256 Blind RFP</button>
+      </div>
+      <p id="rfp-status" class="status-line" role="status"></p>
+      <div id="rfp-dossiers" class="dossier-list"></div>
+    </section>
+
+    <!-- 4. Embeddable 1-Line Web Component -->
+    <section id="embed" class="card">
+      <span class="eyebrow">Reusable Open Web Component</span>
+      <h2>1-Line <code>&lt;solarsense-widget&gt;</code> Embed</h2>
+      <p class="muted">Any real-estate listing or municipal sustainability portal can embed live rooftop solar payback in one tag:</p>
+      <div class="widget-demo">
+        <solarsense-widget city="San Francisco" kw="6"></solarsense-widget>
+        <solarsense-widget city="Phoenix" kw="8"></solarsense-widget>
+      </div>
+      <pre class="code-box"><code>&lt;script type="module" src="https://taffy92.github.io/solarsense-desk/solarsense-widget.js"&gt;&lt;/script&gt;
+&lt;solarsense-widget city="San Francisco" kw="6"&gt;&lt;/solarsense-widget&gt;</code></pre>
+    </section>
+
+    <!-- 5. 12-Check Live MVP Profile 0.3 Self-Auditor -->
+    <section id="self-audit" class="card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Live Protocol, Privacy &amp; Cross-Origin Verification (Zero AI Key)</span>
+          <h2>12-Check MVP Profile 0.3 Self-Auditor</h2>
+        </div>
+        <button type="button" id="run-self-audit-btn" class="btn-primary">Run Live 12-Check Audit</button>
+      </div>
+      <p class="muted">
+        Verifies all MVP Profile 0.3 artifacts, Egress PII Firewall, Web Crypto ECDSA P-256 + 1-byte tamper detection,
+        and live CORS reachability of two independent cross-origin peers:
+        <a href="https://carbonpulse-oracle-262249810904.us-central1.run.app/" target="_blank" rel="noopener">CarbonPulse Oracle (.run.app)</a> and
+        <a href="https://webinstudio-plugins.github.io/recalldesk/" target="_blank" rel="noopener">RecallDesk</a>.
+      </p>
+      <div id="self-audit-summary" class="status-line" role="status"></div>
+      <div id="self-audit-grid" class="audit-grid"></div>
+    </section>
+
+    <!-- 6. Official 2-Agent Open Agentic Web Browser Runtime -->
+    <section id="assistant" class="assistant card">
+      <span class="eyebrow">Open Agentic Web Runtime · 2-Agent Neuro SAN Network + 2 Cross-Origin Peers</span>
+      <h2>Ask SolarSense Desk</h2>
+      <p>
+        Chat with our 2-agent browser network (<code>solarsense_advisor</code> + <code>pv_economics_specialist</code>)
+        using Mozilla Otari, OpenRouter, or your own CORS LLM key. After explicit Consent Cards, the advisor can consult
+        <strong>CarbonPulse Oracle</strong> for live grid carbon intensity and <strong>RecallDesk</strong> for inverter/battery recalls.
+      </p>
+      <p class="assistant-note">Your messages and page tool results go to your chosen LLM provider below. Exact street addresses and budget caps remain in browser-local sly_data.</p>
+      <p id="assistant-status" role="status">Connecting SolarSense 2-agent assistant…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>
+        <strong>SolarSense Desk</strong> · Open-Source (Apache-2.0) · Built for the
+        <a href="https://worldwideagenticweb.org" target="_blank" rel="noopener">Open Agentic Web Challenge</a> (MVP Profile 0.3).
+        Live irradiance from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
+        Callable by any peer via <code>./bridge/action-bridge.html</code> (4 public read-only solar actions, <code>callerOrigins: ["*"]</code>).
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

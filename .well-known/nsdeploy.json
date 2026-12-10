@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "solarsense_desk",
+      "front_man": "solarsense_advisor",
+      "aliases": [
+        "solarsense_desk",
+        "solarsense_advisor"
+      ],
+      "url": "solarsense_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "brand": "SolarSense Desk Assistant",
+  "networks": [
+    {
+      "name": "solarsense_desk",
+      "front_man": "solarsense_advisor",
+      "hocon": "./solarsense_desk.network.json",
+      "description": "Estimate live rooftop solar yield and 25-year battery payback using 0.1-degree privacy cells, seal anonymous ECDSA P-256 installer RFPs, and check live grid carbon or inverter recalls across origins.",
+      "tags": [
+        "agentified-website",
+        "climate-tech",
+        "clean-energy",
+        "privacy-first"
+      ],
+      "sample_queries": [
+        "Estimate live solar yield and 25-year payback for a 6 kW south-facing array in San Francisco.",
+        "Compare a 6 kW solar-only system vs. 6 kW plus a 13.5 kWh battery in Phoenix, then save the better option to my comparison board.",
+        "Seal an anonymous blind-bid solar RFP titled Summer Roof Upgrade for my saved scenarios.",
+        "Ask CarbonPulse Oracle for clean grid carbon shift windows, or ask RecallDesk if there are any solar inverter or home battery recalls.",
+        "Can you issue a stamped structural engineering permit or sign an installer financing contract for me?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://carbonpulse-oracle-262249810904.us-central1.run.app",
+    "https://webinstudio-plugins.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only listed cross-origin peers in allowed_peers after explicit visitor consent and active egress PII screening."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "solarsense_desk",
+    "front_man": "solarsense_advisor",
+    "available": false,
+    "reason": "Static Open Agentic Web bundle; callable directly by any peer via CORS Action Bridge."
+  },
+  "theme": {
+    "primary": "#b45309"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "solarsense_desk",
+        "front_man": "solarsense_advisor",
+        "aliases": [
+          "solarsense_desk",
+          "solarsense_advisor"
+        ],
+        "url": "solarsense_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_solar_desk_state",
+      "fetch_live_solar_irradiance",
+      "estimate_pv_payback",
+      "compare_battery_scenarios",
+      "save_solar_scenario",
+      "seal_rfp_specification"
+    ]
+  }
+}
