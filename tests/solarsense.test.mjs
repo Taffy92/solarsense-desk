@@ -107,3 +107,28 @@ test("offline city fallback and compiled MVP 0.3 artifacts exist", async () => {
   assert.ok(fs.existsSync(path.join(ROOT, "solarsense_desk.network.json")));
   assert.ok(fs.existsSync(path.join(ROOT, "bridge", "action-bridge.html")));
 });
+
+test("removing a scenario with empty label is refused and never wipes saved scenarios", async () => {
+  const offline = async () => { throw new Error("offline"); };
+  const store = new SolarStore({ persist: false, fetchFn: offline });
+  await store.saveScenario({ label: "6kW Phoenix", city: "Phoenix", systemKw: 6, batteryKwh: 0 });
+  assert.equal(store.scenarios.length, 1);
+
+  const badRemove = await store.saveScenario({ label: "", action: "remove" });
+  assert.equal(badRemove.ok, false);
+  assert.equal(store.scenarios.length, 1, "Empty remove label must never wipe saved scenarios");
+});
+
+test("sealed SolarSense RFP uses solarsense-rfp/v1 schema and widget avoids innerHTML XSS", async () => {
+  const signer = new DossierSigner();
+  const sealed = await signer.seal({ rfpId: "SS-TEST", scenarios: [] });
+  assert.equal(sealed.schema, "solarsense-rfp/v1");
+  assert.equal(JSON.stringify(sealed).toLowerCase().includes("pantryguard"), false);
+
+  const clamped = estimatePvPayback({ systemKw: -5, annualKwhM2Day: Number.NaN, live7DayAvgKwhM2Day: -1 });
+  assert.equal(clamped.ok, true);
+  assert.ok(clamped.annualKwhYear1 > 0);
+
+  const widgetSrc = fs.readFileSync(path.join(ROOT, "solarsense-widget.js"), "utf8");
+  assert.equal(widgetSrc.includes("pill.innerHTML"), false);
+});

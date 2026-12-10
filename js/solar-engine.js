@@ -149,7 +149,7 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
             const live7DayAvg = daily.length
               ? Math.round((daily.reduce((s, x) => s + x.kwhM2, 0) / daily.length) * 100) / 100
               : 4.0;
-            // Seasonal latitude baseline adjustment so winter 7-day queries don't distort annual yield wildly
+            // Latitude-only annual climatology heuristic so winter 7-day snapshots do not skew 25-year payback.
             const absLat = Math.abs(coarseLat);
             const annualClimatologyKwhM2Day = Math.round(Math.max(2.3, Math.min(6.4, 6.2 - absLat * 0.055)) * 100) / 100;
             return {
@@ -161,6 +161,7 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
               privacyCell: `${coarseLat.toFixed(1)}°, ${coarseLon.toFixed(1)}° (~11 km privacy cell)`,
               live7DayAvgKwhM2Day: live7DayAvg,
               annualEstimatedKwhM2Day: annualClimatologyKwhM2Day,
+              annualModelBasis: "latitude_climatology_heuristic (live 7-day Open-Meteo forecast shown separately)",
               daily,
               dataOrigin: "open_meteo_live",
               sourceUrl: "https://open-meteo.com/en/docs",
@@ -212,16 +213,18 @@ export function estimatePvPayback({
   gridKgCo2PerKwh = 0.38,
   budgetCapUsd = null,
 } = {}) {
-  const kw = Math.max(1, Math.min(30, Number(systemKw) || 6));
-  const batt = Math.max(0, Math.min(40, Number(batteryKwh) || 0));
-  const rate = Math.max(0.05, Math.min(1.5, Number(electricityRateUsd) || 0.28));
-  const bill = Math.max(20, Math.min(3000, Number(monthlyBillUsd) || 180));
+  const kw = Math.max(1, Math.min(30, Number.isFinite(Number(systemKw)) && Number(systemKw) > 0 ? Number(systemKw) : 6));
+  const batt = Math.max(0, Math.min(40, Number.isFinite(Number(batteryKwh)) && Number(batteryKwh) >= 0 ? Number(batteryKwh) : 0));
+  const rate = Math.max(0.05, Math.min(1.5, Number.isFinite(Number(electricityRateUsd)) && Number(electricityRateUsd) > 0 ? Number(electricityRateUsd) : 0.28));
+  const bill = Math.max(20, Math.min(3000, Number.isFinite(Number(monthlyBillUsd)) && Number(monthlyBillUsd) > 0 ? Number(monthlyBillUsd) : 180));
+  const safeAnnualIrr = Math.max(1.0, Math.min(8.0, Number.isFinite(Number(annualKwhM2Day)) && Number(annualKwhM2Day) > 0 ? Number(annualKwhM2Day) : 4.55));
+  const safeLiveIrr = Math.max(0.1, Math.min(10.0, Number.isFinite(Number(live7DayAvgKwhM2Day)) && Number(live7DayAvgKwhM2Day) > 0 ? Number(live7DayAvgKwhM2Day) : safeAnnualIrr));
   const orient = ROOF_ORIENTATIONS[orientation] || ROOF_ORIENTATIONS.south;
 
   const performanceRatio = 0.80; // inverter + wiring + thermal + soiling standard PVWatts derate
   const annualDegradation = 0.005; // 0.5%/yr silicon panel degradation
-  const annualKwhYear1 = Math.round(kw * annualKwhM2Day * 365 * performanceRatio * orient.factor);
-  const dailyLiveKwh = Math.round(kw * live7DayAvgKwhM2Day * performanceRatio * orient.factor * 10) / 10;
+  const annualKwhYear1 = Math.round(kw * safeAnnualIrr * 365 * performanceRatio * orient.factor);
+  const dailyLiveKwh = Math.round(kw * safeLiveIrr * performanceRatio * orient.factor * 10) / 10;
 
   const annualUsageKwh = Math.round((bill * 12) / rate);
   // Self-consumption fraction rises with battery storage; excess exported at conservative 35% net-billing credit
@@ -291,7 +294,7 @@ export function estimatePvPayback({
     co2TonnesPerYear,
     withinBudget,
     yearlyCashflow,
-    assumptions: "PR=0.80, 0.5%/yr degradation, conservative 35% export credit, pre-incentive capex (no fabricated tax credits).",
+    assumptions: "PR=0.80, 0.5%/yr degradation, conservative 35% export credit, latitude annual climatology baseline (7-day Open-Meteo live forecast shown separately), pre-incentive capex (no fabricated tax credits).",
   };
 }
 

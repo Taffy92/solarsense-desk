@@ -84,7 +84,24 @@ export class AssistantMount {
       console.warn("SolarSense Egress PII Firewall blocked outbound peer request:", scan.violations);
       return "decline";
     }
-    return AssistantMount.defaultConsent(info);
+    const answer = AssistantMount.defaultConsent(info);
+    AssistantMount.focusConsentCard();
+    const decision = await answer;
+    document.querySelector("#ns-in")?.focus();
+    return decision;
+  }
+
+  static focusConsentCard() {
+    const cards = document.querySelectorAll("#ns-msgs .ns-consent");
+    const card = cards[cards.length - 1];
+    const title = card ? card.querySelector(".ns-consent-title") : null;
+    if (!title) return;
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", title.textContent);
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest("#agent-app")) return;
+    title.tabIndex = -1;
+    title.focus();
   }
 
   static reviewDetails(action, args) {
@@ -105,8 +122,12 @@ export class AssistantMount {
   static openDialog(content, resolve) {
     const dialog = document.createElement("dialog");
     dialog.className = "assistant-review";
+    dialog.setAttribute("aria-labelledby", "assistant-review-title");
     const h = document.createElement("h2");
+    h.id = "assistant-review-title";
     h.textContent = content.title;
+    h.tabIndex = -1;
+    h.autofocus = true;
     const p = document.createElement("p");
     p.textContent = content.sentence;
     dialog.append(h, p);
@@ -117,6 +138,15 @@ export class AssistantMount {
       dl.append(dt, dd);
     }
     dialog.append(dl);
+    if (content.exact) {
+      const exact = document.createElement("details");
+      const exactLabel = document.createElement("summary");
+      exactLabel.textContent = "Technical details";
+      const exactText = document.createElement("pre");
+      exactText.textContent = content.exact;
+      exact.append(exactLabel, exactText);
+      dialog.append(exact);
+    }
     const btns = document.createElement("div");
     btns.className = "assistant-review-buttons";
     const no = document.createElement("button"); no.type = "button"; no.textContent = content.decline;

@@ -1,7 +1,7 @@
 /**
- * Web Crypto ECDSA P-256 + SHA-256 Hash-Chained Safety Dossier Sealer & Verifier.
+ * Web Crypto ECDSA P-256 + SHA-256 Hash-Chained Solar RFP Sealer & Verifier.
  * Runs 100% locally in the visitor's browser (and in Node 22+ tests via globalThis.crypto.subtle).
- * Provides 1-byte tamper detection over every sealed PantryGuard Safety Dossier.
+ * Provides 1-byte tamper detection over every sealed SolarSense Anonymous Blind-Bid RFP.
  */
 
 function toHex(buffer) {
@@ -69,13 +69,13 @@ export class DossierSigner {
   }
 
   /**
-   * Sign and hash-chain a PantryGuard safety dossier payload.
+   * Sign and hash-chain a SolarSense anonymous blind-bid RFP payload.
    */
   async seal(payload) {
     await this.ensureKeys();
     const sealedAt = new Date().toISOString();
     const record = {
-      schema: "pantryguard-dossier/v1",
+      schema: "solarsense-rfp/v1",
       sealedAt,
       previousHash: this.chainHead,
       payload,

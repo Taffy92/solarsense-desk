@@ -25,7 +25,13 @@ class SolarSenseWidget extends HTMLElement {
     const pill = this.shadowRoot.querySelector(".ss-pill");
     if (!loc.ok) { pill.textContent = `SolarSense: ${city} unavailable`; return; }
     const est = estimatePvPayback({ city: loc.city, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: kw });
-    pill.innerHTML = `<span class="ss-dot"></span> <strong>${loc.city} (${kw} kW)</strong> · ${est.annualKwhYear1.toLocaleString()} kWh/yr · Payback ~${est.paybackYears}y · ${est.co2TonnesPerYear}t CO₂e/yr`;
+    pill.replaceChildren();
+    const dot = document.createElement("span");
+    dot.className = "ss-dot";
+    const cityStrong = document.createElement("strong");
+    cityStrong.textContent = `${String(loc.city || city)} (${est.systemKw} kW)`;
+    const stats = document.createTextNode(` · ${est.annualKwhYear1.toLocaleString()} kWh/yr · Payback ~${est.paybackYears}y · ${est.co2TonnesPerYear}t CO₂e/yr`);
+    pill.append(dot, document.createTextNode(" "), cityStrong, stats);
   }
 }
 

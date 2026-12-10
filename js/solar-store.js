@@ -179,6 +179,9 @@ export class SolarStore {
   async saveScenario({ label, city, systemKw = 6, batteryKwh = 0, orientation = "south", action = "add" }) {
     if (action === "remove") {
       const clean = String(label || "").trim().toLowerCase();
+      if (!clean) {
+        return { ok: false, reason: "Provide a specific scenario id or label to remove." };
+      }
       const before = this.scenarios.length;
       this.scenarios = this.scenarios.filter((s) => s.id !== label && !s.label.toLowerCase().includes(clean));
       if (this.scenarios.length === before) return { ok: false, reason: `No saved scenario matched "${label}".` };

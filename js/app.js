@@ -148,7 +148,12 @@ export const App = {
     store.subscribe(() => {
       renderScenarios();
       renderDossiers();
-      if (store.lastEstimate) renderEstimate(store.lastEstimate);
+      if (store.lastEstimate) {
+        renderEstimate(store.lastEstimate);
+      } else {
+        const box = document.querySelector("#estimate-output");
+        if (box) box.innerHTML = "";
+      }
     });
   },
 };
@@ -190,6 +195,7 @@ function renderEstimate({ location, estimate }) {
         <p class="meta-line">
           Privacy Cell: <code>${esc(location.privacyCell)}</code> ·
           Live 7-Day Avg: <strong>${location.live7DayAvgKwhM2Day} kWh/m²/day</strong> ·
+          Annual Baseline: <strong>${location.annualEstimatedKwhM2Day} kWh/m²/day</strong> ·
           Source: <code>${esc(location.dataOrigin)}</code>
         </p>
       </div>
@@ -286,6 +292,12 @@ function wireEvents() {
       syncVaultInputs();
       renderScenarios();
       renderDossiers();
+      const solarStatus = document.querySelector("#solar-status");
+      if (solarStatus) solarStatus.textContent = "";
+      const auditSum = document.querySelector("#self-audit-summary");
+      const auditGrid = document.querySelector("#self-audit-grid");
+      if (auditSum) auditSum.textContent = "Click 'Run 12-Check MVP 0.3 Self-Audit' to verify protocol, privacy, crypto, and live peers.";
+      if (auditGrid) auditGrid.innerHTML = "";
       const vs = document.querySelector("#vault-status");
       if (vs) vs.textContent = "Exited demo sandbox — your saved browser vault is intact.";
       if (btn) btn.textContent = "▶ Run 1-Click Judge Demo";
