@@ -84,6 +84,59 @@ test("SolarStore isolates sly_data vault, preserves localStorage in Demo Sandbox
   assert.equal(saveCalls, 1);
 });
 
+test("rooftop factors use the correct hemisphere and preserve the real direction", () => {
+  const sf = estimatePvPayback({ lat: 37.8, orientation: "south" });
+  const sydney = estimatePvPayback({ lat: -33.9, orientation: "south" });
+  const northSydney = estimatePvPayback({ lat: -33.9, orientation: "north" });
+  assert.equal(sf.optimalOrientation, "south");
+  assert.equal(sydney.optimalOrientation, "north");
+  assert.equal(sydney.orientation, "south");
+  assert.equal(sydney.orientationFactor, 0.65);
+  assert.equal(northSydney.orientationFactor, 1);
+  assert.ok(northSydney.annualKwhYear1 > sydney.annualKwhYear1);
+});
+
+test("Open-Meteo missing days and true zero stay distinct in chart and estimate inputs", async () => {
+  const forecast = async (radiation) => fetchLiveSolarIrradiance("Sydney", async url => Response.json(
+    url.includes("geocoding")
+      ? { results: [{ name: "Sydney", latitude: -33.87, longitude: 151.2, country_code: "AU" }] }
+      : { daily: { time: ["2026-12-10", "2026-12-11", "2026-12-12"], shortwave_radiation_sum: radiation } }
+  ));
+  const partial = await forecast([null, 0, 7.2]);
+  assert.deepEqual(partial.daily.map(d => d.kwhM2), [null, 0, 2]);
+  assert.equal(partial.liveForecastStatus, "PARTIAL");
+  assert.equal(partial.validForecastDays, 2);
+  assert.equal(partial.totalForecastDays, 3);
+  assert.equal(partial.live7DayAvgKwhM2Day, 1);
+  const missing = await forecast([null, null, null]);
+  assert.equal(missing.liveForecastStatus, "UNAVAILABLE");
+  assert.equal(missing.live7DayAvgKwhM2Day, null);
+  assert.equal(estimatePvPayback({ live7DayAvgKwhM2Day: missing.live7DayAvgKwhM2Day }).dailyLiveKwh, null);
+  assert.equal(estimatePvPayback({ live7DayAvgKwhM2Day: 0 }).dailyLiveKwh, 0);
+});
+
+test("first-hop geocoding blocks private input and signed RFPs use an explicit anonymous schema", async () => {
+  let calls = 0;
+  const store = new SolarStore({ persist: false, fetchFn: async () => { calls++; throw new Error("offline"); } });
+  store.setPrivateVault({ homeownerName: "Example Homeowner", streetAddress: "128 Sample Avenue" });
+  for (const address of ["128 Sample Avenue", "Sample Town Apt #42", "Sample Town 90123", "Example Homeowner"]) {
+    assert.equal((await store.lookupCitySolar(address)).ok, false);
+  }
+  assert.equal(calls, 0);
+  await store.saveScenario({ label: "Locally customized label", city: "Sydney", orientation: "north" });
+  assert.equal(calls, 1);
+  assert.equal(store.checkSealRfp({ title: "Example Homeowner", expectedVersion: store.version }).ok, false);
+  const check = store.checkSealRfp({ title: "Installer Region", expectedVersion: store.version });
+  assert.equal(check.ok, true);
+  assert.match(check.summary, /6 kW Solar/);
+  await store.sealRfpSpecification({ title: "Installer Region", expectedVersion: store.version });
+  const payload = store.dossiers[0].payload;
+  assert.equal(payload.privacyProfile, "COARSE_CELL_V2");
+  assert.deepEqual(payload.scenarios, check.scenarios);
+  const encoded = JSON.stringify(payload);
+  for (const value of ["Locally customized label", "Installer Region", "Example Homeowner", "Sydney"]) assert.equal(encoded.includes(value), false);
+});
+
 test("site-actions exposes 6 actions and bridge exposes 4 public reads with literal callerOrigins *", () => {
   const siteDefs = [];
   registerSiteActions({ register: (d) => siteDefs.push(d) });

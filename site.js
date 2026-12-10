@@ -113,7 +113,7 @@ export class AssistantMount {
         "Saved Scenarios": `${check.scenarioCount} scenario(s)`,
         "Summary": check.summary,
         "Board Version": `v${check.version}`,
-        "Privacy Mode": "Anonymous blind-bid (address & budget cap excluded)",
+        "Privacy Mode": "Coarse 0.1° location and modeled metrics. Coarse cells do not guarantee anonymity.",
       };
     }
     return {};

@@ -10,8 +10,10 @@ const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 
 export const ROOF_ORIENTATIONS = {
-  south: { label: "South / Optimal Tilt (1.00×)", factor: 1.0 },
-  southeast_southwest: { label: "SE / SW Facing (0.94×)", factor: 0.94 },
+  north: { label: "North" },
+  northeast_northwest: { label: "NE / NW Facing" },
+  south: { label: "South" },
+  southeast_southwest: { label: "SE / SW Facing" },
   east_west: { label: "East / West Split (0.85×)", factor: 0.85 },
   flat: { label: "Flat Roof 10° Tilt (0.91×)", factor: 0.91 },
   shaded_partial: { label: "Partial Tree Shade (0.76×)", factor: 0.76 },
@@ -115,21 +117,27 @@ export function coarsenCoord(deg) {
  * Geocode a city name to a privacy-coarsened 0.1-degree cell and fetch live 7-day
  * Open-Meteo solar shortwave radiation (MJ/m² converted to kWh/m²/day: 1 kWh = 3.6 MJ).
  */
-export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.fetch) {
+export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.fetch, privateTokens = []) {
   const cleaned = String(cityQuery || "").trim();
   if (!cleaned) {
     return { ok: false, reason: "Provide a city name (for example: San Francisco, Phoenix, Berlin, Tokyo, Sydney)." };
   }
 
+  if (!/^[\p{L}\p{M}][\p{L}\p{M} ,'’.-]{1,79}$/u.test(cleaned) || !scanOutboundForPii(cleaned, privateTokens).allowed) {
+    return { ok: false, reason: "Enter only a city name and optional region or country. Street addresses and personal details stay local." };
+  }
   if (typeof fetchFn === "function") {
     try {
-      const geoRes = await fetchFn(`${GEO_URL}?name=${encodeURIComponent(cleaned)}&count=1&language=en&format=json`, {
+      const [cityName, ...region] = cleaned.split(",").map(part => part.trim());
+      const country = region.at(-1)?.toUpperCase();
+      const countryFilter = /^[A-Z]{2}$/.test(country || "") ? `&countryCode=${country}` : "";
+      const geoRes = await fetchFn(`${GEO_URL}?name=${encodeURIComponent(cityName)}&count=1&language=en&format=json${countryFilter}`, {
         headers: { Accept: "application/json" },
       });
       if (geoRes.ok) {
         const geo = await geoRes.json();
         const hit = geo?.results?.[0];
-        if (hit) {
+        if (hit && Number.isFinite(hit.latitude) && Number.isFinite(hit.longitude)) {
           const coarseLat = coarsenCoord(hit.latitude);
           const coarseLon = coarsenCoord(hit.longitude);
           const solarUrl = `${FORECAST_URL}?latitude=${coarseLat}&longitude=${coarseLon}&daily=shortwave_radiation_sum,sunshine_duration,temperature_2m_max&timezone=auto`;
@@ -142,13 +150,15 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
             const tempMax = sData?.daily?.temperature_2m_max || [];
             const daily = dates.map((d, i) => ({
               date: d,
-              kwhM2: Math.round(((Number(radMj[i]) || 0) / 3.6) * 100) / 100,
+              kwhM2: Number.isFinite(radMj[i]) && radMj[i] >= 0 ? Math.round((radMj[i] / 3.6) * 100) / 100 : null,
               sunshineHours: Math.round(((Number(sunSec[i]) || 0) / 3600) * 10) / 10,
               tempMaxC: Math.round((Number(tempMax[i]) || 0) * 10) / 10,
             }));
-            const live7DayAvg = daily.length
-              ? Math.round((daily.reduce((s, x) => s + x.kwhM2, 0) / daily.length) * 100) / 100
-              : 4.0;
+            const observations = daily.filter(day => day.kwhM2 !== null);
+            const validForecastDays = observations.length;
+            const live7DayAvg = validForecastDays
+              ? Math.round((observations.reduce((sum, day) => sum + day.kwhM2, 0) / validForecastDays) * 100) / 100
+              : null;
             // Latitude-only annual climatology heuristic so winter 7-day snapshots do not skew 25-year payback.
             const absLat = Math.abs(coarseLat);
             const annualClimatologyKwhM2Day = Math.round(Math.max(2.3, Math.min(6.4, 6.2 - absLat * 0.055)) * 100) / 100;
@@ -160,6 +170,9 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
               coarseLon,
               privacyCell: `${coarseLat.toFixed(1)}°, ${coarseLon.toFixed(1)}° (~11 km privacy cell)`,
               live7DayAvgKwhM2Day: live7DayAvg,
+              validForecastDays,
+              totalForecastDays: daily.length,
+              liveForecastStatus: validForecastDays === 0 ? "UNAVAILABLE" : validForecastDays < daily.length ? "PARTIAL" : "AVAILABLE",
               annualEstimatedKwhM2Day: annualClimatologyKwhM2Day,
               annualModelBasis: "latitude_climatology_heuristic (live 7-day Open-Meteo forecast shown separately)",
               daily,
@@ -184,9 +197,12 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
       coarseLat: sample.lat,
       coarseLon: sample.lon,
       privacyCell: `${sample.lat.toFixed(1)}°, ${sample.lon.toFixed(1)}° (~11 km privacy cell)`,
-      live7DayAvgKwhM2Day: sample.avgKwhM2Day,
+      live7DayAvgKwhM2Day: null,
+      validForecastDays: 0,
+      totalForecastDays: 0,
+      liveForecastStatus: "UNAVAILABLE",
       annualEstimatedKwhM2Day: sample.avgKwhM2Day,
-      daily: sample.daily,
+      daily: [],
       dataOrigin: "verified_offline_fixture",
       sourceUrl: "https://open-meteo.com/en/docs",
     };
@@ -202,7 +218,8 @@ export async function fetchLiveSolarIrradiance(cityQuery, fetchFn = globalThis.f
 export function estimatePvPayback({
   city = "San Francisco, US",
   annualKwhM2Day = 4.55,
-  live7DayAvgKwhM2Day = 4.55,
+  live7DayAvgKwhM2Day = null,
+  lat = 0,
   systemKw = 6,
   batteryKwh = 0,
   orientation = "south",
@@ -218,13 +235,19 @@ export function estimatePvPayback({
   const rate = Math.max(0.05, Math.min(1.5, Number.isFinite(Number(electricityRateUsd)) && Number(electricityRateUsd) > 0 ? Number(electricityRateUsd) : 0.28));
   const bill = Math.max(20, Math.min(3000, Number.isFinite(Number(monthlyBillUsd)) && Number(monthlyBillUsd) > 0 ? Number(monthlyBillUsd) : 180));
   const safeAnnualIrr = Math.max(1.0, Math.min(8.0, Number.isFinite(Number(annualKwhM2Day)) && Number(annualKwhM2Day) > 0 ? Number(annualKwhM2Day) : 4.55));
-  const safeLiveIrr = Math.max(0.1, Math.min(10.0, Number.isFinite(Number(live7DayAvgKwhM2Day)) && Number(live7DayAvgKwhM2Day) > 0 ? Number(live7DayAvgKwhM2Day) : safeAnnualIrr));
-  const orient = ROOF_ORIENTATIONS[orientation] || ROOF_ORIENTATIONS.south;
+  const liveIrr = Number.isFinite(live7DayAvgKwhM2Day) && live7DayAvgKwhM2Day >= 0 ? Math.min(10, live7DayAvgKwhM2Day) : null;
+  const southern = Number(lat) < 0;
+  const optimalOrientation = southern ? "north" : "south";
+  const actualOrientation = Object.hasOwn(ROOF_ORIENTATIONS, orientation) ? orientation : optimalOrientation;
+  const orient = ROOF_ORIENTATIONS[actualOrientation];
+  const orientationFactor = orient.factor ?? (actualOrientation === optimalOrientation ? 1
+    : actualOrientation === (southern ? "northeast_northwest" : "southeast_southwest") ? 0.94
+    : actualOrientation === "north" || actualOrientation === "south" ? 0.65 : 0.72);
 
   const performanceRatio = 0.80; // inverter + wiring + thermal + soiling standard PVWatts derate
   const annualDegradation = 0.005; // 0.5%/yr silicon panel degradation
-  const annualKwhYear1 = Math.round(kw * safeAnnualIrr * 365 * performanceRatio * orient.factor);
-  const dailyLiveKwh = Math.round(kw * safeLiveIrr * performanceRatio * orient.factor * 10) / 10;
+  const annualKwhYear1 = Math.round(kw * safeAnnualIrr * 365 * performanceRatio * orientationFactor);
+  const dailyLiveKwh = liveIrr === null ? null : Math.round(kw * liveIrr * performanceRatio * orientationFactor * 10) / 10;
 
   const annualUsageKwh = Math.round((bill * 12) / rate);
   // Self-consumption fraction rises with battery storage; excess exported at conservative 35% net-billing credit
@@ -279,8 +302,10 @@ export function estimatePvPayback({
     verdictLabel,
     systemKw: kw,
     batteryKwh: batt,
-    orientation,
+    orientation: actualOrientation,
     orientationLabel: orient.label,
+    orientationFactor,
+    optimalOrientation,
     dailyLiveKwh,
     annualKwhYear1,
     annualUsageKwh,
@@ -310,10 +335,13 @@ export function scanOutboundForPii(text, privateTokens = []) {
   if (/\b\d{1,5}\s+[A-Za-z0-9.\s]{2,25}\s+(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Ln|Lane|Dr|Drive|Ct|Way)\b/i.test(val)) {
     violations.push("street_address");
   }
+  if (/\b(?:apt\.?\s*#?\s*\d|(?:unit|suite)\s*#?\s*\d|\d{5}(?:-\d{4})?\b|\d+\s*(?:号|號))/iu.test(val)) {
+    violations.push("address_component");
+  }
   for (const tok of privateTokens || []) {
     const clean = String(tok || "").trim();
     if (clean.length >= 3 && val.toLowerCase().includes(clean.toLowerCase())) {
-      violations.push(`private_vault_token:${clean}`);
+      violations.push('private_vault_token');
     }
   }
   return { allowed: violations.length === 0, violations };

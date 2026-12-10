@@ -7,10 +7,34 @@
  *   1-Click Judge Demo NEVER overwrites visitor localStorage.
  * - Optimistic `version` counter + Web Crypto ECDSA P-256 + SHA-256 RFP Dossier sealer.
  */
-import { fetchLiveSolarIrradiance, estimatePvPayback, PARTNER_SITES, SAMPLE_CITIES } from "./solar-engine.js";
+import { fetchLiveSolarIrradiance, estimatePvPayback, PARTNER_SITES, SAMPLE_CITIES, ROOF_ORIENTATIONS, coarsenCoord, scanOutboundForPii } from "./solar-engine.js";
 import { DossierSigner } from "./crypto-receipt.js";
 
 const STORAGE_KEY = "solarsense_desk_state_v1";
+const RFP_TITLE = "Home Solar Blind-Bid RFP";
+const finite = value => Number.isFinite(value) ? value : null;
+
+function anonymousScenario({ location, estimate }) {
+  const lat = finite(location?.coarseLat);
+  const lon = finite(location?.coarseLon);
+  const privacyCell = lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? `${coarsenCoord(lat).toFixed(1)}°, ${coarsenCoord(lon).toFixed(1)}°` : null;
+  const systemKw = finite(estimate?.systemKw);
+  const batteryKwh = finite(estimate?.batteryKwh);
+  return {
+    label: `${systemKw ?? "Unspecified"} kW Solar${batteryKwh ? ` + ${batteryKwh} kWh Battery` : ""}`,
+    privacyCell,
+    systemKw,
+    batteryKwh,
+    orientation: Object.hasOwn(ROOF_ORIENTATIONS, estimate?.orientation) ? ROOF_ORIENTATIONS[estimate.orientation].label : null,
+    annualKwhYear1: finite(estimate?.annualKwhYear1),
+    estimatedCapexUsd: finite(estimate?.totalCapexUsd),
+    paybackYears: estimate?.paybackYears === ">25" ? ">25" : finite(estimate?.paybackYears),
+    net25YearUsd: finite(estimate?.net25YearUsd),
+    co2TonnesPerYear: finite(estimate?.co2TonnesPerYear),
+    verdict: ["STRONG_ROI", "MODERATE_ROI", "LONG_PAYBACK", "OVER_BUDGET_CAP"].includes(estimate?.verdict) ? estimate.verdict : null,
+  };
+}
 
 export class SolarStore {
   constructor({ persist = true, fetchFn = globalThis.fetch } = {}) {
@@ -149,7 +173,7 @@ export class SolarStore {
   }
 
   async lookupCitySolar(city) {
-    const res = await fetchLiveSolarIrradiance(city, this.fetchFn);
+    const res = await fetchLiveSolarIrradiance(city, this.fetchFn, this.getPrivateEgressTokens());
     if (res.ok) {
       this.lastLocation = res;
       this._emit();
@@ -162,6 +186,7 @@ export class SolarStore {
     if (!loc.ok) return loc;
     const est = estimatePvPayback({
       city: loc.city,
+      lat: loc.coarseLat,
       annualKwhM2Day: loc.annualEstimatedKwhM2Day,
       live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day,
       systemKw,
@@ -189,6 +214,7 @@ export class SolarStore {
       this._emit();
       return { ok: true, action: "removed", version: this.version, scenarioCount: this.scenarios.length };
     }
+    if (!scanOutboundForPii(label, this.getPrivateEgressTokens()).allowed) return { ok: false, reason: 'Remove personal information from the scenario label.' };
     const run = await this.runPvEstimate({ city, systemKw, batteryKwh, orientation });
     if (!run.ok) return run;
     const id = `sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
@@ -220,14 +246,20 @@ export class SolarStore {
     const clean = String(title || "").trim();
     if (!clean) return { ok: false, reason: "Provide a short title for the blind installer RFP specification." };
     if (!this.scenarios.length) return { ok: false, reason: "Save at least one solar scenario before sealing an RFP specification." };
+    const tokens = this.getPrivateEgressTokens();
+    if (![clean, ...this.scenarios.map(s => s.label)].every(value => scanOutboundForPii(value, tokens).allowed)) {
+      return { ok: false, reason: "Remove personal information from the RFP title or saved labels before sealing." };
+    }
     if (typeof expectedVersion !== "number" || expectedVersion !== this.version) {
       return { ok: false, reason: `Scenario board version mismatch (got ${expectedVersion}, current is ${this.version}). Read current state first.` };
     }
+    const scenarios = this.scenarios.map(anonymousScenario);
     return {
       ok: true,
-      title: clean,
+      title: RFP_TITLE,
       scenarioCount: this.scenarios.length,
-      summary: this.scenarios.map((s) => `${s.label} [Payback ${s.estimate.paybackYears}y]`).join("; "),
+      scenarios,
+      summary: scenarios.map(s => `${s.label} · ${s.privacyCell || "location unavailable"} · ${s.orientation || "direction unavailable"}`).join(" | "),
       version: this.version,
     };
   }
@@ -239,20 +271,9 @@ export class SolarStore {
     const payload = {
       rfpId,
       title: check.title,
-      scenarios: this.scenarios.map((s) => ({
-        label: s.label,
-        privacyCell: s.location.privacyCell,
-        systemKw: s.estimate.systemKw,
-        batteryKwh: s.estimate.batteryKwh,
-        orientation: s.estimate.orientationLabel,
-        annualKwhYear1: s.estimate.annualKwhYear1,
-        estimatedCapexUsd: s.estimate.totalCapexUsd,
-        paybackYears: s.estimate.paybackYears,
-        net25YearUsd: s.estimate.net25YearUsd,
-        co2TonnesPerYear: s.estimate.co2TonnesPerYear,
-        verdict: s.estimate.verdict,
-      })),
-      privacyNotice: "Anonymous blind-bid RFP specification. Street address, homeowner name, phone, and private budget cap excluded.",
+      privacyProfile: "COARSE_CELL_V2",
+      scenarios: check.scenarios,
+      privacyNotice: "Contains only coarse 0.1° location cells (roughly 11 km latitude) and modeled system metrics. The cell does not guarantee anonymity.",
     };
     const sealed = await this.signer.seal(payload);
     this.dossiers.unshift(sealed);

@@ -68,6 +68,7 @@ class BridgeActions {
           location: loc,
           estimate: estimatePvPayback({
             city: loc.city,
+            lat: loc.coarseLat,
             annualKwhM2Day: loc.annualEstimatedKwhM2Day,
             live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day,
             systemKw: args.systemKw,
@@ -99,8 +100,8 @@ class BridgeActions {
       execute: async (args) => {
         const loc = await fetchLiveSolarIrradiance(args.city);
         if (!loc.ok) return loc;
-        const base = estimatePvPayback({ city: loc.city, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: args.systemKw, batteryKwh: 0, orientation: args.orientation });
-        const batt = estimatePvPayback({ city: loc.city, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: args.systemKw, batteryKwh: 13.5, orientation: args.orientation });
+        const base = estimatePvPayback({ city: loc.city, lat: loc.coarseLat, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: args.systemKw, batteryKwh: 0, orientation: args.orientation });
+        const batt = estimatePvPayback({ city: loc.city, lat: loc.coarseLat, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: args.systemKw, batteryKwh: 13.5, orientation: args.orientation });
         return { ok: true, city: loc.city, privacyCell: loc.privacyCell, solarOnly: base, solarPlusBattery: batt };
       },
     });

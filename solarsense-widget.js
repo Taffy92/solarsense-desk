@@ -24,7 +24,7 @@ class SolarSenseWidget extends HTMLElement {
     const loc = await fetchLiveSolarIrradiance(city);
     const pill = this.shadowRoot.querySelector(".ss-pill");
     if (!loc.ok) { pill.textContent = `SolarSense: ${city} unavailable`; return; }
-    const est = estimatePvPayback({ city: loc.city, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: kw });
+    const est = estimatePvPayback({ city: loc.city, lat: loc.coarseLat, annualKwhM2Day: loc.annualEstimatedKwhM2Day, live7DayAvgKwhM2Day: loc.live7DayAvgKwhM2Day, systemKw: kw });
     pill.replaceChildren();
     const dot = document.createElement("span");
     dot.className = "ss-dot";

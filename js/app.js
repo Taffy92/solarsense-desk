@@ -22,18 +22,18 @@ function verdictClass(v) {
 function render7DayBarSvg(daily, systemKw, orientFactor) {
   const rows = (daily || []).slice(0, 7);
   if (!rows.length) return "";
-  const kwhVals = rows.map((d) => Math.round(d.kwhM2 * systemKw * 0.8 * orientFactor * 10) / 10);
+  const kwhVals = rows.map((d) => d.kwhM2 === null ? null : Math.round(d.kwhM2 * systemKw * 0.8 * orientFactor * 10) / 10);
   const maxVal = Math.max(10, ...kwhVals);
   const bars = rows
     .map((d, i) => {
       const val = kwhVals[i];
-      const h = Math.max(8, Math.round((val / maxVal) * 90));
+      const h = val === null ? 0 : Math.round((val / maxVal) * 90);
       const x = 18 + i * 56;
       const y = 110 - h;
       const lbl = String(d.date).slice(-5);
       return `
         <rect x="${x}" y="${y}" width="34" height="${h}" rx="6" fill="#d97706" />
-        <text x="${x + 17}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="#1c1917">${val}</text>
+        <text x="${x + 17}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="#1c1917">${val === null ? "N/A" : val}</text>
         <text x="${x + 17}" y="126" text-anchor="middle" font-size="10" fill="#57534e">${esc(lbl)}</text>`;
     })
     .join("");
@@ -186,17 +186,22 @@ function syncVaultInputs() {
 function renderEstimate({ location, estimate }) {
   const box = document.querySelector("#estimate-output");
   if (!box) return;
-  const orient = ROOF_ORIENTATIONS[estimate.orientation] || ROOF_ORIENTATIONS.south;
+  const forecast = location.liveForecastStatus === "UNAVAILABLE"
+    ? "Live forecast unavailable. Annual estimate is available."
+    : `${location.live7DayAvgKwhM2Day} kWh/m²/day (${location.validForecastDays}/${location.totalForecastDays} forecast days)`;
   box.innerHTML = `
     <div class="result-top">
       <div>
         <span class="badge ${verdictClass(estimate.verdict)}">${esc(estimate.verdictLabel)}</span>
         <h3>${esc(location.city)} · ${estimate.systemKw} kW Solar${estimate.batteryKwh ? ` + ${estimate.batteryKwh} kWh Battery` : ""}</h3>
         <p class="meta-line">
-          Privacy Cell: <code>${esc(location.privacyCell)}</code> ·
-          Live 7-Day Avg: <strong>${location.live7DayAvgKwhM2Day} kWh/m²/day</strong> ·
+          Coarse location grid (roughly 11 km latitude): <code>${esc(location.privacyCell)}</code> ·
+          <strong>${esc(forecast)}</strong> ·
           Annual Baseline: <strong>${location.annualEstimatedKwhM2Day} kWh/m²/day</strong> ·
           Source: <code>${esc(location.dataOrigin)}</code>
+        </p>
+        <p class="meta-line">Selected roof: ${esc(estimate.orientationLabel)} (${estimate.orientationFactor.toFixed(2)}×).
+          Preferred direction at this latitude: ${esc(ROOF_ORIENTATIONS[estimate.optimalOrientation].label)}.
         </p>
       </div>
       <button type="button" id="btn-save-current-scenario" class="btn-secondary">+ Save to Comparison Board</button>
@@ -208,7 +213,7 @@ function renderEstimate({ location, estimate }) {
       <div class="kpi"><span>25-Year Net ROI</span><strong>${estimate.net25YearUsd >= 0 ? "+" : ""}$${estimate.net25YearUsd.toLocaleString()}</strong><small>${estimate.co2TonnesPerYear} t CO₂e/yr avoided</small></div>
     </div>
     <div class="svg-grid">
-      ${render7DayBarSvg(location.daily, estimate.systemKw, orient.factor)}
+      ${location.liveForecastStatus === "UNAVAILABLE" ? "" : render7DayBarSvg(location.daily, estimate.systemKw, estimate.orientationFactor)}
       ${render25YearCashflowSvg(estimate.yearlyCashflow)}
     </div>
     <p class="muted" style="margin-top:10px;font-size:0.82rem;">${esc(estimate.assumptions)}</p>
@@ -344,7 +349,7 @@ function wireEvents() {
     const orientation = document.querySelector("#roof-orient")?.value || "south";
     if (status) status.textContent = `Fetching live Open-Meteo irradiance for ${city} via 0.1° privacy cell…`;
     const res = await App.page.estimatePvPayback({ city, systemKw, batteryKwh, orientation });
-    if (status) status.textContent = res.ok ? `Computed live solar yield for ${res.location.city} (${res.location.privacyCell}).` : res.reason;
+    if (status) status.textContent = res.ok ? `Computed solar estimate for ${res.location.city} (${res.location.privacyCell}).` : res.reason;
   });
 
   document.querySelector("#sample-cities")?.addEventListener("click", async (e) => {
@@ -360,7 +365,7 @@ function wireEvents() {
       batteryKwh: Number(document.querySelector("#batt-input")?.value) || 0,
       orientation: document.querySelector("#roof-orient")?.value || "south",
     });
-    if (status) status.textContent = res.ok ? `Live estimate ready for ${res.location.city}.` : res.reason;
+    if (status) status.textContent = res.ok ? `Estimate ready for ${res.location.city}.` : res.reason;
   });
 
   document.querySelector("#estimate-output")?.addEventListener("click", async (e) => {
@@ -409,6 +414,14 @@ function wireEvents() {
     } else if (eBtn) {
       const idx = Number(eBtn.dataset.idx);
       const d = store.dossiers[idx];
+      if (d?.payload?.privacyProfile !== "COARSE_CELL_V2") {
+        const status = document.querySelector("#rfp-status");
+        if (status) status.textContent = "Re-seal this scenario board before export to apply the new privacy rules.";
+        return;
+      }
+      const fields = d.payload.scenarios.map(s => `${s.label} · ${s.privacyCell || "No cell"} · ${s.orientation || "No direction"}`).join("\n");
+      const confirmed = window.confirm(`Export ${d.payload.title}?\n\n${fields}\n\nThe file includes these coarse cells and modeled system metrics. The cells do not guarantee anonymity.`);
+      if (!confirmed) return;
       const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
