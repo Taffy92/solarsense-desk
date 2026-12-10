@@ -77,7 +77,9 @@ export class SolarStore {
         lastEstimate: structuredClone(this.lastEstimate),
         scenarios: structuredClone(this.scenarios),
         dossiers: structuredClone(this.dossiers),
+        signer: this.signer,
       };
+      this.signer = new DossierSigner();
       this.demoSandboxActive = true;
     }
   }
@@ -275,7 +277,9 @@ export class SolarStore {
       scenarios: check.scenarios,
       privacyNotice: "Contains only coarse 0.1° location cells (roughly 11 km latitude) and modeled system metrics. The cell does not guarantee anonymity.",
     };
-    const sealed = await this.signer.seal(payload);
+    const signer = this.signer;
+    const sealed = await signer.seal(payload);
+    if (signer !== this.signer) return { ok: false, reason: 'The active signing session changed.' };
     this.dossiers.unshift(sealed);
     this.version += 1;
     this._emit();
@@ -290,7 +294,12 @@ export class SolarStore {
     };
   }
 
-  async verifyDossier(dossier) {
-    return DossierSigner.verify(dossier);
+  async verifyDossier(dossier, { includeSession = false } = {}) {
+    const check = await DossierSigner.verify(dossier);
+    if (!check.valid || !includeSession) return check;
+    const { kty, crv, x, y } = dossier.publicKeyJwk;
+    const sameSession = this.dossiers.filter(({ publicKeyJwk: key }) =>
+      key?.kty === kty && key.crv === crv && key.x === x && key.y === y);
+    return { ...check, chain: await DossierSigner.verifyChain(sameSession.reverse()) };
   }
 }

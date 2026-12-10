@@ -13,6 +13,15 @@ function esc(v) {
     .replace(/"/g, "&quot;");
 }
 
+function describeDossierVerification(result) {
+  if (!result.valid) return `Content check failed: ${result.reason}`;
+  const chain = result.chain;
+  const location = chain?.valid
+    ? `Session chain continuous (${chain.recordCount} saved records; ${chain.startsAtGenesis ? "starts at genesis" : "earlier history unavailable"}).`
+    : `Session chain check failed: ${chain?.reason || "no saved records"}.`;
+  return `Content intact with embedded key. ${location} External CA identity unverified. Key fingerprint ${result.publicKeyFingerprint}.`;
+}
+
 function verdictClass(v) {
   if (v === "STRONG_ROI") return "badge-ok";
   if (v === "MODERATE_ROI") return "badge-warn";
@@ -127,8 +136,8 @@ class SolarPageController {
     return this.store.sealRfpSpecification(args);
   }
 
-  verifyDossier(d) {
-    return this.store.verifyDossier(d);
+  verifyDossier(d, options) {
+    return this.store.verifyDossier(d, options);
   }
 }
 
@@ -264,7 +273,7 @@ function renderDossiers() {
         </div>
         <p class="meta-line">Sealed: ${esc(d.sealedAt)} · Scenarios: ${d.payload.scenarios.length} · SHA-256: <code>${esc(d.contentHash.slice(0, 20))}…</code></p>
         <div class="dossier-actions">
-          <button type="button" class="btn-secondary btn-verify-rfp" data-idx="${idx}">Verify Signature</button>
+          <button type="button" class="btn-secondary btn-verify-rfp" data-idx="${idx}">Verify Content &amp; Session</button>
           <button type="button" class="btn-ghost btn-tamper-rfp" data-idx="${idx}">Simulate 1-Byte Tamper</button>
           <button type="button" class="btn-ghost btn-export-rfp" data-idx="${idx}">Export Blind RFP JSON</button>
         </div>
@@ -401,9 +410,12 @@ function wireEvents() {
     const eBtn = e.target.closest(".btn-export-rfp");
     if (vBtn) {
       const idx = Number(vBtn.dataset.idx);
-      const res = await App.page.verifyDossier(store.dossiers[idx]);
+      const res = await App.page.verifyDossier(store.dossiers[idx], { includeSession: true });
       const el = document.querySelector(`#rfp-verify-${idx}`);
-      if (el) { el.className = `verify-line ${res.valid ? "ok" : "fail"}`; el.textContent = res.valid ? `✓ Verified intact (${res.algorithm})` : `✗ ${res.reason}`; }
+      if (el) {
+        el.className = `verify-line ${res.valid && res.chain?.valid ? "ok" : "fail"}`;
+        el.textContent = describeDossierVerification(res);
+      }
     } else if (tBtn) {
       const idx = Number(tBtn.dataset.idx);
       const clone = structuredClone(store.dossiers[idx]);
